@@ -40,7 +40,13 @@ Built with Python, Streamlit, Google Gemini, ChromaDB, and LangGraph, the projec
 - Include report review and error-handling stages.
 - Use model fallback to improve resilience when a Gemini model is unavailable or over quota.
 
-**Current development status:** The LangGraph workflow has been tested independently. Integration into the main Streamlit interface remains in progress.
+**Current development status:** The workflow is integrated into the Streamlit interface and has been tested with a sample sales dataset.
+
+### 6. Report Delivery with n8n and Gmail
+- After an AI report is generated, a **Send report by email** button sends it to an n8n webhook.
+- The n8n workflow validates the payload, converts the Markdown report to HTML, and emails it through Gmail.
+- The app shows a clear message when delivery fails (invalid report, n8n unreachable, or email step failed).
+- The n8n connection is optional: without the n8n settings, the app still works and reports are simply not emailed.
 
 ## Technology Stack
 
@@ -58,7 +64,7 @@ Built with Python, Streamlit, Google Gemini, ChromaDB, and LangGraph, the projec
 | Multi-agent orchestration | LangGraph |
 | Environment configuration | python-dotenv |
 | Version control | Git and GitHub |
-| Planned automation | n8n |
+| Workflow automation | n8n (webhook) + Gmail |
 
 ## System Architecture
 
@@ -86,8 +92,8 @@ Built with Python, Streamlit, Google Gemini, ChromaDB, and LangGraph, the projec
                                      │ Business Report │
                                      └─────────────────┘
 
-                         Future:
-                    n8n Automation
+                         On request:
+                    n8n Webhook -> Gmail
 ```
 
 ## Project Structure
@@ -99,6 +105,7 @@ InsightIQ/
 ├── rag_backup.py          # Backup of RAG implementation
 ├── analytics.py           # Data analytics and AI recommendations
 ├── agents.py              # LangGraph analysis workflow
+├── n8n_integration.py     # Sends reports to the n8n webhook
 ├── requirements.txt       # Python dependencies
 ├── .env                   # Local API credentials (not committed)
 ├── .gitignore             # Excluded files and directories
@@ -153,9 +160,13 @@ Create a `.env` file in the project root:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
+N8N_WEBHOOK_URL=your_n8n_production_webhook_url
+N8N_WEBHOOK_SECRET=your_n8n_header_auth_secret
 ```
 
-Replace the placeholder with your own API key. Never commit `.env` or publish API credentials.
+Replace the placeholders with your own values. Never commit `.env` or publish API credentials.
+
+The two `N8N_` settings are optional. The n8n workflow itself (Webhook, validation, Markdown, Gmail) is configured inside n8n and is not included in this repository yet.
 
 ### 5. Run the Application
 
@@ -189,9 +200,9 @@ Use your own CSV or Excel dataset to explore the analytics capabilities.
 - [x] Natural-language data analysis
 - [x] AI-generated business recommendations
 - [x] LangGraph workflow created and independently tested
-- [ ] Integrate LangGraph into the Streamlit interface
+- [x] Integrate LangGraph into the Streamlit interface
 - [ ] Expand end-to-end testing and evaluation
-- [ ] Integrate n8n for workflow automation
+- [x] Integrate n8n for workflow automation (webhook + Gmail email delivery)
 - [ ] Improve error handling, observability, and reliability
 - [ ] Redesign the user interface and user experience
 - [ ] Deploy the application
@@ -209,6 +220,10 @@ Use your own CSV or Excel dataset to explore the analytics capabilities.
 **Status: Active development**
 
 InsightIQ is being developed as a practical project exploring AI-assisted document understanding, business analytics, retrieval-augmented generation, and multi-agent orchestration.
+
+**Built and working:** document Q&A with citations, business analytics, a LangGraph report workflow, and n8n + Gmail report delivery.
+
+**Not built yet:** systematic testing and evaluation, user accounts and multi-tenant features, a redesigned UI, and deployment.
 
 ## Author
 
