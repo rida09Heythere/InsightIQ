@@ -1,12 +1,12 @@
-
 import os
-import time
 import hashlib
+import uuid
 from pathlib import Path
 
 import chromadb
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 from pypdf import PdfReader
 
 load_dotenv()
@@ -16,11 +16,13 @@ API_KEY = os.getenv("GEMINI_API_KEY")
 if not API_KEY:
     raise ValueError("GEMINI_API_KEY not found in .env")
 
-client = genai.Client(api_key=API_KEY)
+client = genai.Client(
+    api_key=API_KEY,
+    http_options=types.HttpOptions(timeout=60000)
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# Persistent vector database
 db = chromadb.PersistentClient(
     path=str(BASE_DIR / "chroma_db")
 )
@@ -30,8 +32,9 @@ collection = db.get_or_create_collection(
 )
 
 GENERATION_MODELS = [
-    "gemini-3.5-flash",
     "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
 ]
 
 CHUNK_SIZE = 1200
@@ -39,11 +42,17 @@ CHUNK_OVERLAP = 200
 
 
 def get_embedding(text):
-    """Generate an embedding for a text passage."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Embedding text cannot be empty.")
+
     result = client.models.embed_content(
         model="gemini-embedding-001",
         contents=text
     )
+
+    if not result.embeddings:
+        raise ValueError("Gemini returned no embedding.")
+
     return result.embeddings[0].values
 
 
@@ -52,7 +61,9 @@ def split_into_chunks(
     chunk_size=CHUNK_SIZE,
     overlap=CHUNK_OVERLAP
 ):
-    """Split text into overlapping chunks."""
+    if not isinstance(text, str):
+        raise TypeError("Text must be a string.")
+
     text = text.strip()
 
     if not text:
@@ -60,7 +71,8 @@ def split_into_chunks(
 
     if chunk_size <= 0 or overlap < 0 or overlap >= chunk_size:
         raise ValueError(
-            "Chunk size must be positive and overlap smaller than chunk size."
+            "Chunk size must be positive and overlap smaller "
+            "than chunk size."
         )
 
     chunks = []
@@ -71,6 +83,7 @@ def split_into_chunks(
 
         if end < len(text):
             boundary = text.rfind(" ", start, end)
+
             if boundary > start:
                 end = boundary
 
@@ -87,12 +100,37 @@ def split_into_chunks(
     return chunks
 
 
-def add_document(text, source, page_number=None):
-    """Chunk and index text with source metadata."""
+def create_chunk_id(
+    document_id,
+    version_id,
+    page_number,
+    chunk_index
+):
+    unique_key = (
+        f"{document_id}:{version_id}:"
+        f"{page_number}:{chunk_index}"
+    )
+
+    return hashlib.sha256(
+        unique_key.encode("utf-8")
+    ).hexdigest()
+
+
+def add_document(
+    text,
+    source,
+    page_number=None,
+    document_id=None,
+    version_id="manual"
+):
     chunks = split_into_chunks(text)
 
     if not chunks:
         return 0
+
+    document_id = document_id or hashlib.sha256(
+        source.encode("utf-8")
+    ).hexdigest()
 
     ids = []
     documents = []
@@ -100,14 +138,17 @@ def add_document(text, source, page_number=None):
     embeddings = []
 
     for index, chunk in enumerate(chunks):
-        unique_key = f"{source}:{page_number}:{index}"
-
-        chunk_id = hashlib.sha256(
-            unique_key.encode("utf-8")
-        ).hexdigest()
+        chunk_id = create_chunk_id(
+            document_id,
+            version_id,
+            page_number,
+            index
+        )
 
         metadata = {
             "source": source,
+            "document_id": document_id,
+            "version_id": version_id,
             "chunk": index + 1
         }
 
@@ -130,13 +171,25 @@ def add_document(text, source, page_number=None):
 
 
 def ingest_pdf(pdf_path):
-    """Extract PDF pages and index their chunks."""
+    """Index a PDF without deleting the newly indexed version."""
+
     pdf_path = Path(pdf_path)
+
+    if not pdf_path.exists() or not pdf_path.is_file():
+        raise FileNotFoundError(
+            f"PDF file not found: {pdf_path}"
+        )
+
+    if pdf_path.suffix.lower() != ".pdf":
+        raise ValueError("Only PDF files can be indexed.")
+
     reader = PdfReader(str(pdf_path))
+
+    if reader.is_encrypted:
+        raise ValueError("Encrypted PDFs are not supported.")
 
     extracted_pages = []
 
-    # Extract first so unreadable PDFs don't erase existing records.
     for page_number, page in enumerate(reader.pages, start=1):
         page_text = page.extract_text() or ""
 
@@ -151,150 +204,196 @@ def ingest_pdf(pdf_path):
 
     source = pdf_path.name
 
-    # Remove previous chunks for this source filename.
+    document_id = hashlib.sha256(
+        str(pdf_path.resolve()).encode("utf-8")
+    ).hexdigest()
+
+    version_id = uuid.uuid4().hex
+
+    # IMPORTANT:
+    # Capture old IDs BEFORE indexing the new version.
     existing = collection.get(
         where={"source": source},
         include=["metadatas"]
     )
 
-    old_ids = existing.get("ids", [])
+    old_ids = []
 
-    if old_ids:
-        collection.delete(ids=old_ids)
+    for chunk_id, metadata in zip(
+        existing.get("ids", []),
+        existing.get("metadatas", [])
+    ):
+        metadata = metadata or {}
+
+        old_document_id = metadata.get("document_id")
+
+        if (
+            old_document_id == document_id
+            or old_document_id is None
+        ):
+            old_ids.append(chunk_id)
+
+    staged_ids = []
+    total_chunks = 0
 
     try:
-        total_chunks = 0
-
         for page_number, page_text in extracted_pages:
+
+            chunks = split_into_chunks(page_text)
+
+            # Record all IDs before attempting insertion.
+            for index in range(len(chunks)):
+                staged_ids.append(
+                    create_chunk_id(
+                        document_id,
+                        version_id,
+                        page_number,
+                        index
+                    )
+                )
+
             total_chunks += add_document(
                 page_text,
                 source=source,
-                page_number=page_number
+                page_number=page_number,
+                document_id=document_id,
+                version_id=version_id
             )
 
+        if total_chunks == 0:
+            raise ValueError("No indexable text was found.")
+
     except Exception:
-        # Remove partial new records if indexing fails.
-        current = collection.get(
-            where={"source": source},
-            include=["metadatas"]
-        )
-
-        current_ids = current.get("ids", [])
-
-        if current_ids:
-            collection.delete(ids=current_ids)
+        # Remove only the failed indexing attempt.
+        if staged_ids:
+            collection.delete(ids=staged_ids)
 
         raise
 
+    # Delete only IDs that existed before this indexing attempt.
+    cleanup_warning = ""
+
+    if old_ids:
+        try:
+            collection.delete(ids=old_ids)
+
+        except Exception as error:
+            cleanup_warning = (
+                f"\nWarning: New version indexed, but old-version "
+                f"cleanup failed: {error}"
+            )
+
     return (
         f"Successfully indexed {source}: {total_chunks} chunks "
-        f"from {len(reader.pages)} pages."
+        f"from {len(reader.pages)} pages. "
+        f"Previous version chunks removed: {len(old_ids)}."
+        f"{cleanup_warning}"
     )
 
 
 def search_documents(question, n=5):
-    """Retrieve relevant chunks plus opening document context."""
-    if collection.count() == 0:
+    if not isinstance(question, str) or not question.strip():
+        return []
+
+    if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        raise ValueError("Retrieval limit must be a positive integer.")
+
+    total_documents = collection.count()
+
+    if total_documents == 0:
         return []
 
     embedding = get_embedding(question)
 
     results = collection.query(
         query_embeddings=[embedding],
-        n_results=min(n, collection.count())
+        n_results=min(n, total_documents)
     )
 
-    retrieved = {}
+    retrieved = []
 
-    result_ids = results.get("ids", [[]])[0]
+    ids = results.get("ids", [[]])[0]
     documents = results.get("documents", [[]])[0]
     metadatas = results.get("metadatas", [[]])[0]
 
     for chunk_id, document, metadata in zip(
-        result_ids, documents, metadatas
+        ids,
+        documents,
+        metadatas
     ):
-        retrieved[chunk_id] = {
+        retrieved.append({
+            "id": chunk_id,
             "text": document,
             "metadata": metadata or {}
-        }
+        })
 
-    # Include opening chunks to capture titles and key details.
-    opening = collection.get(
-        where={"chunk": 1},
-        include=["documents", "metadatas"]
-    )
-
-    for chunk_id, document, metadata in zip(
-        opening.get("ids", []),
-        opening.get("documents", []),
-        opening.get("metadatas", [])
-    ):
-        metadata = metadata or {}
-        page = metadata.get("page")
-
-        # Include document openings, not every page's first chunk.
-        if page is None or page == 1:
-            retrieved.setdefault(
-                chunk_id,
-                {
-                    "text": document,
-                    "metadata": metadata
-                }
-            )
-
-    return list(retrieved.values())
+    return retrieved
 
 
 def generate_answer(prompt):
-    """Retry temporary generation errors and try a fallback model."""
-    last_error = None
+    errors = []
 
     for model in GENERATION_MODELS:
-        for attempt in range(3):
-            try:
-                response = client.models.generate_content(
-                    model=model,
-                    contents=prompt
+        try:
+            print(
+                f"InsightIQ: Trying {model}...",
+                flush=True
+            )
+
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.2,
+                    max_output_tokens=3000
+                )
+            )
+
+            answer = response.text
+
+            if answer and answer.strip():
+                print(
+                    f"InsightIQ: Successfully generated using {model}.",
+                    flush=True
                 )
 
-                if response.text:
-                    return response.text
+                return answer.strip()
 
-                last_error = "Gemini returned an empty response."
+            errors.append(f"{model}: Empty response")
+
+        except Exception as error:
+            errors.append(f"{model}: {error}")
+
+            print(
+                f"InsightIQ: {model} failed: {error}",
+                flush=True
+            )
+
+            error_text = str(error).lower()
+
+            permanent_errors = (
+                "401",
+                "403",
+                "api key not valid",
+                "invalid_argument",
+                "400 bad request"
+            )
+
+            if any(term in error_text for term in permanent_errors):
                 break
 
-            except Exception as error:
-                last_error = error
-                error_text = str(error).lower()
-
-                retryable = any(
-                    term in error_text
-                    for term in (
-                        "503",
-                        "unavailable",
-                        "429",
-                        "resource_exhausted",
-                        "500",
-                        "internal server error",
-                        "deadline exceeded"
-                    )
-                )
-
-                if not retryable:
-                    raise
-
-                if attempt < 2:
-                    time.sleep(2 ** (attempt + 1))
-
     return (
-        "InsightIQ could not generate an answer because Gemini "
-        "is temporarily unavailable or overloaded. Please try "
-        f"again later. Technical details: {last_error}"
+        "InsightIQ could not generate an answer. "
+        "All configured Gemini models failed or are unavailable.\n\n"
+        "Technical details:\n"
+        + "\n".join(errors)
     )
 
 
 def answer_question(question):
-    """Answer using retrieved evidence and general document understanding."""
+    if not isinstance(question, str) or not question.strip():
+        return "Please enter a valid question."
+
     retrieved = search_documents(question)
 
     if not retrieved:
@@ -304,6 +403,7 @@ def answer_question(question):
 
     for item in retrieved:
         metadata = item["metadata"]
+
         source = metadata.get("source", "Unknown")
         page = metadata.get("page")
 
@@ -322,24 +422,16 @@ def answer_question(question):
 You are InsightIQ, a document understanding and business
 intelligence assistant.
 
-Answer the user's question using all relevant supplied context.
+Answer the user's question using the supplied document context.
 
 DOCUMENT UNDERSTANDING RULES:
 - Interpret headings, titles, tables, captions, URLs, usernames,
   labels, and surrounding text as meaningful evidence.
-- Do not require information to appear under an explicitly
-  labelled field. A name may appear as a heading; a company
-  may be identified by a report title; a date may appear in a
-  sentence or table.
-- Understand the meaning and structure of the document rather
-  than searching only for exact words from the question.
 - Connect related information across passages when supported.
 - Answer directly when sufficient evidence exists.
-- If a conclusion is plausible but uncertain, explain the
-  uncertainty instead of presenting it as a confirmed fact.
-- If evidence is insufficient, say what is missing rather
-  than inventing an answer.
-- Never fabricate names, dates, statistics, or other details.
+- Explain uncertainty instead of presenting assumptions as facts.
+- If evidence is insufficient, explain what is missing.
+- Never fabricate names, dates, statistics, or details.
 - Cite the source filename and page number when available.
 
 CONTEXT:
@@ -359,18 +451,15 @@ if __name__ == "__main__":
 
     if sample_path.exists():
         sample_text = sample_path.read_text(encoding="utf-8")
+
         count = add_document(
             sample_text,
             source=sample_path.name
         )
+
         print(f"Sample document indexed into {count} chunks.")
+
     else:
         print("Sample document not found.")
 
     print("\nInsightIQ RAG pipeline is ready.")
-    print("PDF files can be indexed using ingest_pdf(pdf_path).")
-
-    question = "Why did revenue decline in Q3?"
-    print("\nQuestion:", question)
-    print("\nInsightIQ answer:")
-    print(answer_question(question))

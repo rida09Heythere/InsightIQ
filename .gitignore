@@ -7,3 +7,7 @@ chroma_db/
 data/documents/*
 !data/documents/.gitkeep
 .pytest_cache/
+
+# Uploaded user files
+data/uploads/*
+!data/uploads/.gitkeep
