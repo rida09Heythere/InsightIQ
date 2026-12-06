@@ -1,4 +1,5 @@
 import os
+import re
 import hashlib
 import uuid
 from pathlib import Path
@@ -13,12 +14,14 @@ load_dotenv()
 
 API_KEY = os.getenv("GEMINI_API_KEY")
 
-if not API_KEY:
-    raise ValueError("GEMINI_API_KEY not found in .env")
-
-client = genai.Client(
-    api_key=API_KEY,
-    http_options=types.HttpOptions(timeout=60000)
+# The app should still start without a key; AI features report it when used.
+client = (
+    genai.Client(
+        api_key=API_KEY,
+        http_options=types.HttpOptions(timeout=60000)
+    )
+    if API_KEY
+    else None
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -44,6 +47,9 @@ CHUNK_OVERLAP = 200
 def get_embedding(text):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Embedding text cannot be empty.")
+
+    if client is None:
+        raise ValueError("The AI service is not configured.")
 
     result = client.models.embed_content(
         model="gemini-embedding-001",
@@ -331,6 +337,9 @@ def search_documents(question, n=5):
 
 
 def generate_answer(prompt):
+    if client is None:
+        return "The AI service is not configured."
+
     errors = []
 
     for model in GENERATION_MODELS:
@@ -383,10 +392,9 @@ def generate_answer(prompt):
                 break
 
     return (
-        "InsightIQ could not generate an answer. "
-        "All configured Gemini models failed or are unavailable.\n\n"
-        "Technical details:\n"
-        + "\n".join(errors)
+        "InsightIQ could not generate an answer right now. "
+        "The AI service may be busy or over its usage limit. "
+        "Please try again later."
     )
 
 
@@ -404,7 +412,11 @@ def answer_question(question):
     for item in retrieved:
         metadata = item["metadata"]
 
-        source = metadata.get("source", "Unknown")
+        source = re.sub(
+            r"^[0-9a-f]{20}_",
+            "",
+            metadata.get("source", "Unknown"),
+        )
         page = metadata.get("page")
 
         citation = f"Source: {source}"
