@@ -160,11 +160,14 @@ Rules:
 - If the question cannot be mapped safely, use numeric_summary.
 """
 
-    models = ["gemini-3.5-flash", "gemini-3.8-flash"]
-    last_error = None
+    from model_config import get_models, is_available, mark_failed
+    models = get_models()
+    last_error = "All AI models are temporarily out of quota. Please try again later."
 
     for model in models:
         for attempt in range(2):
+            if not is_available(model):
+                break
             try:
                 response = client.models.generate_content(
                     model=model,
@@ -179,6 +182,7 @@ Rules:
             except Exception as exc:
                 last_error = str(exc)
                 message = last_error.lower()
+                mark_failed(model, exc)
 
                 transient = any(term in message for term in [
                     "503",
@@ -811,11 +815,14 @@ Structure:
 ## Data Limitations
 """
 
-    models = ["gemini-3.5-flash", "gemini-3.8-flash"]
-    last_error = None
+    from model_config import get_models, is_available, mark_failed
+    models = get_models()
+    last_error = "All AI models are temporarily out of quota. Please try again later."
 
     for model in models:
         for attempt in range(2):
+            if not is_available(model):
+                break
             try:
                 response = client.models.generate_content(
                     model=model,
@@ -830,6 +837,7 @@ Structure:
             except Exception as exc:
                 last_error = str(exc)
                 message = last_error.lower()
+                mark_failed(model, exc)
 
                 transient = any(term in message for term in [
                     "503",

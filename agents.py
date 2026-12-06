@@ -24,11 +24,7 @@ load_dotenv()
 
 
 # Preferred model first, followed by fallback models.
-MODELS = [
-    "gemini-3.8-flash",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-]
+from model_config import GENERATION_MODELS as MODELS, is_available, mark_failed
 
 
 REQUIRED_SECTIONS = [
@@ -195,6 +191,10 @@ def call_gemini(
     errors = []
 
     for model in MODELS:
+        if not is_available(model):
+            errors.append(f"{model}: skipped (recently out of quota)")
+            continue
+
         try:
             print(f"Trying {model}...", flush=True)
 
@@ -251,6 +251,7 @@ def call_gemini(
         except Exception as exc:
             error_message = f"{model}: {exc}"
             errors.append(error_message)
+            mark_failed(model, exc)
 
             print(f"Failed: {model} — {exc}", flush=True)
 

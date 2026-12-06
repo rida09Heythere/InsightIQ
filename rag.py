@@ -34,12 +34,7 @@ collection = db.get_or_create_collection(
     name="insightiq_documents"
 )
 
-GENERATION_MODELS = [
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-]
-
+from model_config import GENERATION_MODELS, is_available, mark_failed
 CHUNK_SIZE = 1200
 CHUNK_OVERLAP = 200
 
@@ -343,6 +338,10 @@ def generate_answer(prompt):
     errors = []
 
     for model in GENERATION_MODELS:
+        if not is_available(model):
+            errors.append(f"{model}: skipped (recently out of quota)")
+            continue
+
         try:
             print(
                 f"InsightIQ: Trying {model}...",
@@ -372,6 +371,7 @@ def generate_answer(prompt):
 
         except Exception as error:
             errors.append(f"{model}: {error}")
+            mark_failed(model, error)
 
             print(
                 f"InsightIQ: {model} failed: {error}",
