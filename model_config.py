@@ -51,3 +51,75 @@ def mark_failed(model, error):
         return
     seconds = _seconds_until_pacific_midnight() if "perday" in text else 60
     _COOLDOWN_UNTIL[model] = time.time() + seconds
+
+
+# ---- AI usage log: one JSON line per generation call ----
+import json
+from datetime import timezone
+
+
+def _usage_log_path():
+    custom = os.getenv("INSIGHTIQ_USAGE_LOG")
+    if custom:
+        return Path(custom)
+    return Path(__file__).resolve().parent / "logs" / "ai_usage.jsonl"
+
+
+def _pacific_today():
+    return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+
+
+def log_call(model, ok, seconds, reason=""):
+    try:
+        path = _usage_log_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "day": _pacific_today(),
+            "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "model": model,
+            "ok": bool(ok),
+            "seconds": round(seconds, 2),
+            "reason": reason,
+        }
+        with path.open("a") as handle:
+            handle.write(json.dumps(entry) + "\n")
+    except Exception:
+        pass
+
+
+def logged_generate(client, **kwargs):
+    """Call client.models.generate_content and record the model, time and outcome."""
+    model = kwargs.get("model", "unknown")
+    start = time.time()
+    try:
+        response = client.models.generate_content(**kwargs)
+    except Exception as exc:
+        text = str(exc).lower()
+        quota = "429" in text or "resource_exhausted" in text
+        log_call(model, False, time.time() - start, "quota" if quota else type(exc).__name__)
+        raise
+    log_call(model, True, time.time() - start)
+    return response
+
+
+def usage_today():
+    """Return {model: {"ok": n, "failed": n}} for today's Pacific day."""
+    counts = {}
+    path = _usage_log_path()
+    if not path.exists():
+        return counts
+    today = _pacific_today()
+    try:
+        with path.open() as handle:
+            for line in handle:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if entry.get("day") != today:
+                    continue
+                bucket = counts.setdefault(entry.get("model", "?"), {"ok": 0, "failed": 0})
+                bucket["ok" if entry.get("ok") else "failed"] += 1
+    except OSError:
+        pass
+    return counts

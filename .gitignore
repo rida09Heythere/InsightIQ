@@ -11,3 +11,6 @@ data/documents/*
 # Uploaded user files
 data/uploads/*
 !data/uploads/.gitkeep
+
+# Runtime logs
+logs/
