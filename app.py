@@ -234,6 +234,7 @@ elif workspace == "Business Analytics":
                 stale_keys = [
                     "workflow_result",
                     "n8n_result",
+                    "workflow_key",
                     "n8n_payload",
                     "previous_ai_recommendations",
                     "previous_business_insights",
@@ -597,64 +598,70 @@ elif workspace == "Business Analytics":
     ):
 
         if not workflow_question.strip():
-
-            st.warning(
-                "Enter a business question first."
-            )
+            st.warning("Enter a business question first.")
 
         else:
+            dataset_id = st.session_state.get("analytics_dataset_id")
+            cache_key = (dataset_id, workflow_question.strip())
 
-            with st.spinner(
-                "InsightIQ is analyzing your data "
-                "and generating a business report..."
+            cached_result = st.session_state.get("workflow_result")
+
+            if (
+                st.session_state.get("workflow_key") == cache_key
+                and cached_result
+                and cached_result.get("report")
+                and not cached_result.get("error")
             ):
+                st.info(
+                    "Showing the saved report for this question and dataset. "
+                    "No new AI call was made."
+                )
 
-                try:
+            else:
+                with st.spinner(
+                    "InsightIQ is analyzing your data "
+                    "and generating a business report..."
+                ):
+                    try:
+                        result = run_insight_workflow(
+                            df,
+                            question=workflow_question.strip(),
+                        )
 
-                    result = run_insight_workflow(
-                        df,
-                        question=workflow_question.strip(),
-                    )
+                        st.session_state["workflow_result"] = result
+                        st.session_state["workflow_dataset_id"] = dataset_id
+                        st.session_state["n8n_result"] = None
 
-                    st.session_state["workflow_result"] = result
-                    st.session_state["workflow_dataset_id"] = (
-                        st.session_state.get("analytics_dataset_id")
-                    )
+                        if result.get("report") and not result.get("error"):
+                            # Cache only successfully generated reports.
+                            st.session_state["workflow_key"] = cache_key
 
-                    # Send only successfully generated reports to n8n.
-                    st.session_state["n8n_result"] = None
+                            payload = {
+                                "source": "InsightIQ",
+                                "event": "business_report",
+                                "dataset_name": st.session_state.get(
+                                    "analytics_filename",
+                                    "Uploaded dataset",
+                                ),
+                                "report": result["report"],
+                                "recommendations": result.get(
+                                    "recommendations",
+                                    "",
+                                ),
+                                "evidence": result.get("evidence", {}),
+                            }
 
-                    if result.get("report") and not result.get("error"):
-                        payload = {
-                            "source": "InsightIQ",
-                            "event": "business_report",
-                            "dataset_name": st.session_state.get(
-                                "analytics_filename",
-                                "Uploaded dataset",
-                            ),
-                            "report": result["report"],
-                            "recommendations": result.get(
-                                "recommendations",
-                                "",
-                            ),
-                            "evidence": result.get("evidence", {}),
+                            # Keep the report ready; the user sends it by clicking the button.
+                            st.session_state["n8n_payload"] = payload
+
+                    except Exception as exc:
+                        st.session_state["workflow_result"] = {
+                            "error": str(exc),
+                            "report": "",
+                            "evidence": {},
+                            "recommendations": "",
                         }
-
-                        # Keep the report ready; the user sends it by clicking the button.
-                        st.session_state["n8n_payload"] = payload
-
-                except Exception as exc:
-
-                    st.session_state["workflow_result"] = {
-                        "error": str(exc),
-                        "report": "",
-                        "evidence": {},
-                        "recommendations": "",
-                    }
-
-                    st.session_state["workflow_dataset_id"] = (
-                        st.session_state.get("analytics_dataset_id")
-                    )
+                        st.session_state["workflow_dataset_id"] = dataset_id
 
     workflow_result = st.session_state.get(
         "workflow_result"
