@@ -190,6 +190,13 @@ Use your own CSV or Excel dataset to explore the analytics capabilities.
 - AI-generated recommendations should be reviewed before being used for business decisions.
 - Analysis quality depends on the accuracy, completeness, and structure of the input data.
 
+## Evaluation and Testing
+
+- **Automated tests:** 26 pytest tests cover the analytics functions, RAG chunking, the Gemini model cooldown, and the n8n integration. None of them calls Gemini. They run on every push through GitHub Actions.
+- **Analytics verification:** `python -m evaluation.check_analytics` compares InsightIQ's KPIs and its region, product, and category totals with independent pandas calculations on the sample dataset (58 of 58 checks pass; see `evaluation/results.md`).
+- **Report faithfulness screen:** `evaluation/faithfulness.py` flags numbers in an AI-written report that cannot be traced to the calculated evidence. It is a screening tool, not proof of correctness.
+- **Not yet done:** a measured evaluation of document retrieval and citation accuracy, and of the quality of the AI-written text.
+
 ## Roadmap
 
 - [x] Streamlit application foundation
