@@ -34,7 +34,7 @@ collection = db.get_or_create_collection(
     name="insightiq_documents"
 )
 
-from model_config import GENERATION_MODELS, is_available, mark_failed
+from model_config import GENERATION_MODELS, is_available, mark_failed, logged_generate
 CHUNK_SIZE = 1200
 CHUNK_OVERLAP = 200
 
@@ -348,7 +348,8 @@ def generate_answer(prompt):
                 flush=True
             )
 
-            response = client.models.generate_content(
+            response = logged_generate(
+                client,
                 model=model,
                 contents=prompt,
                 config=types.GenerateContentConfig(

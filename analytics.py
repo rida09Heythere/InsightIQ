@@ -160,7 +160,7 @@ Rules:
 - If the question cannot be mapped safely, use numeric_summary.
 """
 
-    from model_config import get_models, is_available, mark_failed
+    from model_config import get_models, is_available, mark_failed, logged_generate
     models = get_models()
     last_error = "All AI models are temporarily out of quota. Please try again later."
 
@@ -169,7 +169,8 @@ Rules:
             if not is_available(model):
                 break
             try:
-                response = client.models.generate_content(
+                response = logged_generate(
+                client,
                     model=model,
                     contents=prompt,
                 )
@@ -815,7 +816,7 @@ Structure:
 ## Data Limitations
 """
 
-    from model_config import get_models, is_available, mark_failed
+    from model_config import get_models, is_available, mark_failed, logged_generate
     models = get_models()
     last_error = "All AI models are temporarily out of quota. Please try again later."
 
@@ -824,7 +825,8 @@ Structure:
             if not is_available(model):
                 break
             try:
-                response = client.models.generate_content(
+                response = logged_generate(
+                client,
                     model=model,
                     contents=prompt,
                 )

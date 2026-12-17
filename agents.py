@@ -24,7 +24,7 @@ load_dotenv()
 
 
 # Preferred model first, followed by fallback models.
-from model_config import GENERATION_MODELS as MODELS, is_available, mark_failed
+from model_config import GENERATION_MODELS as MODELS, is_available, mark_failed, logged_generate
 
 
 REQUIRED_SECTIONS = [
@@ -198,7 +198,8 @@ def call_gemini(
         try:
             print(f"Trying {model}...", flush=True)
 
-            response = client.models.generate_content(
+            response = logged_generate(
+                client,
                 model=model,
                 contents=prompt,
                 config=types.GenerateContentConfig(

@@ -9,6 +9,7 @@ import streamlit as st
 from rag import answer_question, ingest_pdf
 from agents import run_insight_workflow
 from n8n_integration import send_report_to_n8n
+from model_config import usage_today
 from analytics import (
     load_dataset,
     profile_dataset,
@@ -99,6 +100,17 @@ with st.sidebar:
         "Choose a workspace",
         ["Document Q&A", "Business Analytics"],
     )
+
+    with st.expander("AI usage today", expanded=False):
+        daily_usage = usage_today()
+        if not daily_usage:
+            st.caption("No Gemini calls logged today.")
+        else:
+            for model_name, counts in sorted(daily_usage.items()):
+                st.markdown(f"**{model_name}**")
+                success_col, failed_col = st.columns(2)
+                success_col.metric("Successful", counts["ok"])
+                failed_col.metric("Failed", counts["failed"])
 
 
 # ==================================================
