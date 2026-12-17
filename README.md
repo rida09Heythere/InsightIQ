@@ -1,5 +1,7 @@
 # InsightIQ — AI-Powered Business Intelligence & Research Copilot
 
+[![tests](https://github.com/rida09Heythere/InsightIQ/actions/workflows/tests.yml/badge.svg)](https://github.com/rida09Heythere/InsightIQ/actions/workflows/tests.yml)
+
 InsightIQ is an AI-powered application that combines **retrieval-augmented generation (RAG), document intelligence, business analytics, and multi-agent AI workflows** to help users extract information from documents and transform datasets into actionable business insights.
 
 Built with Python, Streamlit, Google Gemini, ChromaDB, and LangGraph, the project brings document question answering and data-driven business analysis into one application.
@@ -106,6 +108,9 @@ InsightIQ/
 ├── analytics.py           # Data analytics and AI recommendations
 ├── agents.py              # LangGraph analysis workflow
 ├── n8n_integration.py     # Sends reports to the n8n webhook
+├── model_config.py        # Gemini model order, quota cooldown, usage log
+├── evaluation/            # Analytics verification and report faithfulness check
+├── tests/                 # Automated tests (pytest, no AI calls)
 ├── requirements.txt       # Python dependencies
 ├── .env                   # Local API credentials (not committed)
 ├── .gitignore             # Excluded files and directories
