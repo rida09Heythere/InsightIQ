@@ -44,9 +44,9 @@ Built with Python, Streamlit, Google Gemini, ChromaDB, and LangGraph, the projec
 
 **Current development status:** The workflow is integrated into the Streamlit interface and has been tested with a sample sales dataset.
 
-### 6. Report Delivery with n8n and Gmail
+### 6. Report Delivery with n8n and Email (SMTP)
 - After an AI report is generated, a **Send report by email** button sends it to an n8n webhook.
-- The n8n workflow validates the payload, converts the Markdown report to HTML, and emails it through Gmail.
+- The n8n workflow validates the payload, converts the Markdown report to HTML, and emails it through SMTP.
 - The app shows a clear message when delivery fails (invalid report, n8n unreachable, or email step failed).
 - The n8n connection is optional: without the n8n settings, the app still works and reports are simply not emailed.
 
@@ -66,7 +66,7 @@ Built with Python, Streamlit, Google Gemini, ChromaDB, and LangGraph, the projec
 | Multi-agent orchestration | LangGraph |
 | Environment configuration | python-dotenv |
 | Version control | Git and GitHub |
-| Workflow automation | n8n (webhook) + Gmail |
+| Workflow automation | n8n (webhook) + SMTP email |
 
 ## System Architecture
 
@@ -95,7 +95,7 @@ Built with Python, Streamlit, Google Gemini, ChromaDB, and LangGraph, the projec
                                      └─────────────────┘
 
                          On request:
-                    n8n Webhook -> Gmail
+                    n8n Webhook -> SMTP email
 ```
 
 ## Project Structure
@@ -171,7 +171,7 @@ N8N_WEBHOOK_SECRET=your_n8n_header_auth_secret
 
 Replace the placeholders with your own values. Never commit `.env` or publish API credentials.
 
-The two `N8N_` settings are optional. The n8n workflow itself (Webhook, validation, Markdown, Gmail) is configured inside n8n and is not included in this repository yet.
+The two `N8N_` settings are optional. The n8n workflow itself (Webhook, validation, Markdown, SMTP email) is configured inside n8n and is not included in this repository yet.
 
 ### 5. Run the Application
 
@@ -197,7 +197,7 @@ Use your own CSV or Excel dataset to explore the analytics capabilities.
 
 ## Evaluation and Testing
 
-- **Automated tests:** 26 pytest tests cover the analytics functions, RAG chunking, the Gemini model cooldown, and the n8n integration. None of them calls Gemini. They run on every push through GitHub Actions.
+- **Automated tests:** 29 pytest tests cover the analytics functions, RAG chunking, the Gemini model cooldown, and the n8n integration. None of them calls Gemini. They run on every push through GitHub Actions.
 - **Analytics verification:** `python -m evaluation.check_analytics` compares InsightIQ's KPIs and its region, product, and category totals with independent pandas calculations on the sample dataset (58 of 58 checks pass; see `evaluation/results.md`).
 - **Report faithfulness screen:** `evaluation/faithfulness.py` flags numbers in an AI-written report that cannot be traced to the calculated evidence. It is a screening tool, not proof of correctness.
 - **Not yet done:** a measured evaluation of document retrieval and citation accuracy, and of the quality of the AI-written text.
@@ -214,7 +214,7 @@ Use your own CSV or Excel dataset to explore the analytics capabilities.
 - [x] LangGraph workflow created and independently tested
 - [x] Integrate LangGraph into the Streamlit interface
 - [ ] Expand end-to-end testing and evaluation
-- [x] Integrate n8n for workflow automation (webhook + Gmail email delivery)
+- [x] Integrate n8n for workflow automation (webhook + SMTP email delivery)
 - [ ] Improve error handling, observability, and reliability
 - [ ] Redesign the user interface and user experience
 - [ ] Deploy the application
@@ -233,7 +233,7 @@ Use your own CSV or Excel dataset to explore the analytics capabilities.
 
 InsightIQ is being developed as a practical project exploring AI-assisted document understanding, business analytics, retrieval-augmented generation, and multi-agent orchestration.
 
-**Built and working:** document Q&A with citations, business analytics, a LangGraph report workflow, and n8n + Gmail report delivery.
+**Built and working:** document Q&A with citations, business analytics, a LangGraph report workflow, and n8n email report delivery.
 
 **Not built yet:** systematic testing and evaluation, user accounts and multi-tenant features, a redesigned UI, and deployment.
 
