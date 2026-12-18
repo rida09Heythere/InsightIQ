@@ -747,7 +747,7 @@ elif workspace == "Business Analytics":
                         401: "n8n rejected the secret key.",
                         403: "n8n rejected the secret key.",
                         404: "n8n webhook not found. Check that n8n is running and the workflow is published.",
-                        500: "The email step failed. The Gmail connection in n8n may need reconnecting.",
+                        500: "The email step failed. The SMTP email connection in n8n may need checking.",
                     }
                     if status_code is None:
                         reason = "Could not reach n8n. Check that it is running."

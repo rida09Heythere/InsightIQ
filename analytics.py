@@ -170,7 +170,7 @@ Rules:
                 break
             try:
                 response = logged_generate(
-                client,
+                    client,
                     model=model,
                     contents=prompt,
                 )
@@ -826,7 +826,7 @@ Structure:
                 break
             try:
                 response = logged_generate(
-                client,
+                    client,
                     model=model,
                     contents=prompt,
                 )
