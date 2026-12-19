@@ -1,4 +1,6 @@
 import hashlib
+import hmac
+import os
 import re
 from pathlib import Path
 
@@ -87,6 +89,32 @@ st.title("InsightIQ")
 st.caption(
     "AI-powered document intelligence and business analytics"
 )
+
+
+# --------------------------------------------------
+# OPTIONAL ACCESS CODE (for the public demo)
+# --------------------------------------------------
+
+APP_PASSCODE = os.getenv("INSIGHTIQ_PASSCODE", "")
+
+if APP_PASSCODE and not st.session_state.get("authenticated"):
+    entered_code = st.text_input(
+        "Demo access code",
+        type="password",
+        key="passcode_input",
+    )
+
+    if entered_code:
+        if hmac.compare_digest(
+            entered_code.encode("utf-8"),
+            APP_PASSCODE.encode("utf-8"),
+        ):
+            st.session_state["authenticated"] = True
+            st.rerun()
+        else:
+            st.error("Incorrect access code.")
+
+    st.stop()
 
 
 # --------------------------------------------------
