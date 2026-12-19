@@ -92,6 +92,41 @@ st.caption(
 
 
 # --------------------------------------------------
+# OPTIONAL PER-VISITOR AI CALL LIMIT (for the public demo)
+# --------------------------------------------------
+
+_MAX_AI_CALLS = os.getenv("INSIGHTIQ_MAX_AI_CALLS", "").strip()
+
+
+class DemoLimitReached(Exception):
+    pass
+
+
+def _limit_ai(function):
+    """Count AI actions per visitor session when INSIGHTIQ_MAX_AI_CALLS is set."""
+
+    def wrapper(*args, **kwargs):
+        if _MAX_AI_CALLS.isdigit():
+            used = st.session_state.get("ai_calls_used", 0)
+            if used >= int(_MAX_AI_CALLS):
+                raise DemoLimitReached(
+                    "Demo limit reached: each visitor gets a small number "
+                    "of AI actions."
+                )
+            st.session_state["ai_calls_used"] = used + 1
+        return function(*args, **kwargs)
+
+    wrapper.__name__ = function.__name__
+    return wrapper
+
+
+answer_question = _limit_ai(answer_question)
+run_insight_workflow = _limit_ai(run_insight_workflow)
+generate_ai_recommendations = _limit_ai(generate_ai_recommendations)
+analyze_data_question = _limit_ai(analyze_data_question)
+
+
+# --------------------------------------------------
 # OPTIONAL ACCESS CODE (for the public demo)
 # --------------------------------------------------
 
