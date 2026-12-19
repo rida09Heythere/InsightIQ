@@ -32,3 +32,15 @@ Run on 2026-12-19 with `python -m evaluation.rag_abstain_eval` on the same synth
 The questions included near-misses (revenue for a different year, a price for a product whose price is not in the document). No invented answers were found.
 
 **Limits:** only 5 unanswerable questions on a 5-page synthetic document, so this is a spot check and not a reliability rate. One refusal cited "pages 1-5" as its source, which is a minor citation weakness.
+
+# Workflow reliability and latency
+
+Run on 2026-12-19 with `python -m evaluation.workflow_eval`: the full LangGraph report workflow on `data/sample_sales.csv`, 5 runs, 5 seconds apart. A run counts as a success only if a report with all four required sections came back with no error.
+
+| Metric | Result |
+|---|---|
+| Success rate | 5/5 (100%) |
+| Latency | fastest 3.4s, median 4.2s, slowest 5.2s |
+| Models used | gemini-3.5-flash-lite for every run (one generation call each) |
+
+**Limits:** 5 runs on one small synthetic dataset. The first model answered every time, so the quota fallback was not exercised. This is a happy-path measurement, not a reliability guarantee.
