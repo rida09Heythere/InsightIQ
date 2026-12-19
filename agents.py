@@ -92,6 +92,15 @@ def extract_recommendations(report):
     return match.group(1).strip()
 
 
+def remove_currency_symbols(text):
+    """Remove currency symbols attached to numbers.
+
+    The dataset carries no currency information, so any symbol the model adds
+    is unsupported by the evidence.
+    """
+    return re.sub(r"[$€£₹]\s?(?=\d)", "", text)
+
+
 def build_group_summaries(df):
     """
     Calculate local business performance summaries
@@ -380,7 +389,8 @@ IMPORTANT RULES:
 - Do not omit any section.
 - Do not invent figures, metrics, or statistics.
 - Do not claim unsupported causation.
-- Do not assume a currency unless established by the dataset.
+- The dataset has no currency information. Never write currency symbols
+  ($, €, £, ₹) or currency names; write plain numbers only.
 - Distinguish measured facts from hypotheses.
 - Avoid repeating the same finding unnecessarily.
 - Make recommendations specific and actionable.
@@ -436,6 +446,7 @@ def report_finalizer(state: InsightState):
             "recommendations": "",
         }
 
+    draft = remove_currency_symbols(draft)
     recommendations = extract_recommendations(draft)
 
     return {
