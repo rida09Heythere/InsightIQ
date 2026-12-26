@@ -122,7 +122,8 @@ def add_document(
     source,
     page_number=None,
     document_id=None,
-    version_id="manual"
+    version_id="manual",
+    owner=None
 ):
     chunks = split_into_chunks(text)
 
@@ -156,6 +157,9 @@ def add_document(
         if page_number is not None:
             metadata["page"] = page_number
 
+        if owner is not None:
+            metadata["owner"] = owner
+
         ids.append(chunk_id)
         documents.append(chunk)
         metadatas.append(metadata)
@@ -171,7 +175,7 @@ def add_document(
     return len(chunks)
 
 
-def ingest_pdf(pdf_path):
+def ingest_pdf(pdf_path, owner=None):
     """Index a PDF without deleting the newly indexed version."""
 
     pdf_path = Path(pdf_path)
@@ -205,8 +209,13 @@ def ingest_pdf(pdf_path):
 
     source = pdf_path.name
 
+    identity = str(pdf_path.resolve())
+
+    if owner is not None:
+        identity = f"{identity}|{owner}"
+
     document_id = hashlib.sha256(
-        str(pdf_path.resolve()).encode("utf-8")
+        identity.encode("utf-8")
     ).hexdigest()
 
     version_id = uuid.uuid4().hex
@@ -258,7 +267,8 @@ def ingest_pdf(pdf_path):
                 source=source,
                 page_number=page_number,
                 document_id=document_id,
-                version_id=version_id
+                version_id=version_id,
+                owner=owner
             )
 
         if total_chunks == 0:
@@ -292,7 +302,7 @@ def ingest_pdf(pdf_path):
     )
 
 
-def search_documents(question, n=5):
+def search_documents(question, n=5, owner=None):
     if not isinstance(question, str) or not question.strip():
         return []
 
@@ -306,9 +316,15 @@ def search_documents(question, n=5):
 
     embedding = get_embedding(question)
 
+    query_args = {}
+
+    if owner is not None:
+        query_args["where"] = {"owner": {"$in": [owner, "shared"]}}
+
     results = collection.query(
         query_embeddings=[embedding],
-        n_results=min(n, total_documents)
+        n_results=min(n, total_documents),
+        **query_args
     )
 
     retrieved = []
@@ -399,11 +415,11 @@ def generate_answer(prompt):
     )
 
 
-def answer_question(question):
+def answer_question(question, owner=None):
     if not isinstance(question, str) or not question.strip():
         return "Please enter a valid question."
 
-    retrieved = search_documents(question)
+    retrieved = search_documents(question, owner=owner)
 
     if not retrieved:
         return "No documents are available to answer this question."
@@ -455,6 +471,15 @@ QUESTION:
 """
 
     return generate_answer(prompt)
+
+
+def sample_is_indexed(source_name):
+    """Return True if a shared sample document with this name is already indexed."""
+    found = collection.get(
+        where={"$and": [{"source": source_name}, {"owner": "shared"}]},
+        limit=1,
+    )
+    return bool(found.get("ids"))
 
 
 if __name__ == "__main__":

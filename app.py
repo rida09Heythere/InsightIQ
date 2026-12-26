@@ -2,13 +2,14 @@ import hashlib
 import hmac
 import os
 import re
+import uuid
 from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from rag import answer_question, ingest_pdf
+from rag import answer_question, ingest_pdf, sample_is_indexed
 from agents import run_insight_workflow
 from n8n_integration import send_report_to_n8n
 from model_config import usage_today
@@ -180,6 +181,13 @@ with st.sidebar:
 # DOCUMENT Q&A WORKSPACE
 # ==================================================
 
+visitor_id = (
+    st.session_state.setdefault("visitor_id", uuid.uuid4().hex)
+    if os.getenv("INSIGHTIQ_ISOLATE_UPLOADS", "") == "1"
+    else None
+)
+SAMPLE_PDF = BASE_DIR / "evaluation" / "fixtures" / "helio_freight.pdf"
+
 if workspace == "Document Q&A":
 
     st.header("Document Q&A")
@@ -210,7 +218,7 @@ if workspace == "Document Q&A":
                             uploaded_pdf.getvalue()
                         )
 
-                    result = ingest_pdf(saved_path)
+                    result = ingest_pdf(saved_path, owner=visitor_id)
 
                 if result.startswith("Successfully indexed"):
                     st.success(result)
@@ -221,6 +229,19 @@ if workspace == "Document Q&A":
                 st.error(
                     f"Could not index the PDF: {exc}"
                 )
+
+    if SAMPLE_PDF.exists() and st.button(
+        "Use the sample PDF (Helio Freight report)",
+        key="use_sample_pdf",
+    ):
+        try:
+            if sample_is_indexed(SAMPLE_PDF.name):
+                st.info("The sample PDF is ready. Ask a question below.")
+            else:
+                with st.spinner("Indexing the sample document..."):
+                    st.success(ingest_pdf(SAMPLE_PDF, owner="shared"))
+        except Exception:
+            st.error("Could not prepare the sample PDF.")
 
     st.divider()
 
@@ -243,7 +264,7 @@ if workspace == "Document Q&A":
             ):
 
                 try:
-                    answer = answer_question(question)
+                    answer = answer_question(question, owner=visitor_id)
 
                     st.markdown("### Answer")
                     st.write(answer)

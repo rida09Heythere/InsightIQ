@@ -51,3 +51,13 @@ def test_ai_call_limit_blocks_before_any_gemini_call(monkeypatch):
     at.text_input(key="document_question").input("What is this?").run()
     at.button(key="ask_document").click().run()
     assert any("Demo limit reached" in e.value for e in at.error)
+
+
+def test_visitor_id_only_exists_when_isolation_is_on(monkeypatch):
+    monkeypatch.delenv("INSIGHTIQ_ISOLATE_UPLOADS", raising=False)
+    at = new_app().run()
+    assert "visitor_id" not in at.session_state
+
+    monkeypatch.setenv("INSIGHTIQ_ISOLATE_UPLOADS", "1")
+    at = new_app().run()
+    assert len(at.session_state["visitor_id"]) == 32
