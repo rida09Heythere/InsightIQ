@@ -325,6 +325,27 @@ elif workspace == "Business Analytics":
             )
             st.stop()
 
+    if uploaded_file is None and st.button(
+        "Use the sample sales dataset",
+        key="use_sample_dataset",
+    ):
+        st.session_state["analytics_df"] = pd.read_csv(
+            BASE_DIR / "data" / "sample_sales.csv"
+        )
+        st.session_state["analytics_filename"] = "sample_sales.csv"
+        st.session_state["analytics_dataset_id"] = "sample_sales"
+
+        for stale_key in [
+            "workflow_result",
+            "n8n_result",
+            "n8n_payload",
+            "workflow_key",
+            "previous_ai_recommendations",
+            "previous_business_insights",
+            "previous_data_analysis",
+        ]:
+            st.session_state.pop(stale_key, None)
+
     df = st.session_state.get("analytics_df")
 
     if df is None:
