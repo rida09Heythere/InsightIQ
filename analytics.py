@@ -7,6 +7,7 @@ import time
 
 import pandas as pd
 import plotly.express as px
+from safe_errors import safe_message
 
 
 # ==================================================
@@ -181,8 +182,10 @@ Rules:
                 last_error = "The AI returned an empty response."
 
             except Exception as exc:
-                last_error = str(exc)
-                message = last_error.lower()
+                message = str(exc).lower()
+                last_error = safe_message(
+                    exc, "The AI service is unavailable right now."
+                )
                 mark_failed(model, exc)
 
                 transient = any(term in message for term in [
@@ -407,7 +410,7 @@ def execute_analysis_plan(df, plan_text):
         )
 
     except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
-        return f"Could not execute the analysis: {exc}"
+        return safe_message(exc, "Could not execute the analysis. Try rephrasing your question.")
 
 
 # ==================================================
@@ -837,8 +840,10 @@ Structure:
                 last_error = "The AI returned an empty response."
 
             except Exception as exc:
-                last_error = str(exc)
-                message = last_error.lower()
+                message = str(exc).lower()
+                last_error = safe_message(
+                    exc, "The AI service is unavailable right now."
+                )
                 mark_failed(model, exc)
 
                 transient = any(term in message for term in [

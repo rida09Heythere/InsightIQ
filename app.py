@@ -12,6 +12,7 @@ import streamlit as st
 from rag import answer_question, ingest_pdf, sample_is_indexed
 from agents import run_insight_workflow
 from n8n_integration import send_report_to_n8n
+from safe_errors import safe_message
 from model_config import usage_today
 from analytics import (
     load_dataset,
@@ -227,7 +228,7 @@ if workspace == "Document Q&A":
 
             except Exception as exc:
                 st.error(
-                    f"Could not index the PDF: {exc}"
+                    safe_message(exc, "Could not index the PDF. Please try another file.")
                 )
 
     if SAMPLE_PDF.exists() and st.button(
@@ -271,7 +272,7 @@ if workspace == "Document Q&A":
 
                 except Exception as exc:
                     st.error(
-                        f"Could not answer the question: {exc}"
+                        safe_message(exc, "Could not answer the question. Please try again.")
                     )
 
 
@@ -342,7 +343,7 @@ elif workspace == "Business Analytics":
 
         except Exception as exc:
             st.error(
-                f"Could not load the dataset: {exc}"
+                safe_message(exc, "Could not read this file. Please upload a valid CSV or Excel file.")
             )
             st.stop()
 
@@ -683,7 +684,7 @@ elif workspace == "Business Analytics":
             except Exception as exc:
 
                 st.error(
-                    f"Could not generate recommendations: {exc}"
+                    safe_message(exc, "Could not generate recommendations. Please try again later.")
                 )
 
     st.divider()
@@ -773,7 +774,7 @@ elif workspace == "Business Analytics":
 
                     except Exception as exc:
                         st.session_state["workflow_result"] = {
-                            "error": str(exc),
+                            "error": safe_message(exc, "The analysis could not be completed. Please try again."),
                             "report": "",
                             "evidence": {},
                             "recommendations": "",
@@ -938,7 +939,7 @@ elif workspace == "Business Analytics":
         except Exception as exc:
 
             st.error(
-                f"Could not create chart: {exc}"
+                safe_message(exc, "Could not create this chart. Try different columns.")
             )
 
     st.divider()
@@ -1008,7 +1009,7 @@ elif workspace == "Business Analytics":
                 except Exception as exc:
 
                     st.error(
-                        f"Analysis failed: {exc}"
+                        safe_message(exc, "The analysis failed. Try rephrasing your question.")
                     )
 
     st.divider()

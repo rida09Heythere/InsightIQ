@@ -6,6 +6,7 @@ import re
 import pandas as pd
 
 from dotenv import load_dotenv
+from safe_errors import safe_message
 from google import genai
 from google.genai import types
 from typing import TypedDict
@@ -348,7 +349,7 @@ def data_analyst(state: InsightState):
 
     except Exception as exc:
         return {
-            "error": f"Data analysis failed: {exc}"
+            "error": safe_message(exc, "Data analysis failed. Please check your dataset and try again.")
         }
 
 
@@ -412,7 +413,7 @@ IMPORTANT RULES:
 
     except Exception as exc:
         return {
-            "error": f"Insight generation failed: {exc}",
+            "error": safe_message(exc, "Report generation failed. Please try again later."),
             "analysis": "",
         }
 
